@@ -75,6 +75,7 @@ pub const DOMAINS: &[Domain] = &[
             P::FatigueStrength,
             P::FatigueLimit,
             P::FatigueStrengthExponent,
+            P::FatigueStrengthCoefficient,
             P::EnduranceLimitCycles,
             P::MaxPrincipalStress,
             P::MaxShearStress,

@@ -57,6 +57,11 @@
 //! - `DynamicViscosity`: dynamic viscosity in Pa s, a scalar; absent for solids.
 //! - `ViscosityReferenceTemperature`: the temperature in K at which `DynamicViscosity` holds.
 //! - `WaterContent`: mass of water per total mass of the wet material (wet basis), 0 to 1.
+//! - `ParisC`: Paris law constant C in m/cycle, valid when dK is divided by
+//!   [`PropertyId::PARIS_DELTA_K_REF_PA_SQRT_M`] (1 MPa*sqrt(m)) before the power m. The
+//!   stored number is the datasheet value; only the unit label states the dK convention.
+//! - `FatigueStrengthCoefficient`: Basquin coefficient sigma_f' in Pa (sheet key
+//!   `FatigueStrengthCoefficient_MPa`), appended last so stored indices stay stable.
 
 use serde::{Deserialize, Serialize};
 
@@ -150,7 +155,7 @@ define_properties! {
     FractureToughnessKic     => ("Pa*m^0.5", "Fracture Toughness K_IC"),
     Jic                      => ("J/m^2",    "J-Integral J_IC"),
     FractureEnergy           => ("J/m^2",    "Fracture Energy"),
-    ParisC                   => ("1",        "Paris Law C"),
+    ParisC                   => ("m/cycle at dK in MPa*m^0.5", "Paris Law C"),
     ParisM                   => ("1",        "Paris Law m"),
     ThresholdDeltaK          => ("Pa*m^0.5", "Threshold Stress Intensity"),
     CharpyImpact             => ("J",        "Charpy Impact Energy"),
@@ -240,9 +245,16 @@ define_properties! {
     DynamicViscosity         => ("Pa s",     "Dynamic Viscosity"),
     ViscosityReferenceTemperature => ("K",   "Viscosity Reference Temperature"),
     WaterContent             => ("1",        "Water Content (wet basis)"),
+    FatigueStrengthCoefficient => ("Pa",     "Fatigue Strength Coefficient sigma_f'"),
 }
 
 impl PropertyId {
+    /// Reference stress intensity range for [`PropertyId::ParisC`], in Pa*sqrt(m).
+    ///
+    /// The stored Paris C is in m/cycle when dK is expressed in MPa*sqrt(m), so
+    /// da/dN = C * (dK / `PARIS_DELTA_K_REF_PA_SQRT_M`)^m with dK in Pa*sqrt(m).
+    pub const PARIS_DELTA_K_REF_PA_SQRT_M: f64 = 1.0e6;
+
     /// Dense index into a [`crate::PropertyTable`].
     #[inline]
     pub const fn index(self) -> usize {

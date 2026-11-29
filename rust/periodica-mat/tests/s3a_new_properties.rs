@@ -41,7 +41,9 @@ fn ids_follow_the_last_old_id_in_order_with_units() {
     }
     // P2 appended `WaterContent` after the ten.
     assert_eq!(P::WaterContent.index(), base + 1 + NEW_IDS.len());
-    assert_eq!(P::COUNT, base + 2 + NEW_IDS.len());
+    // MS9 appended `FatigueStrengthCoefficient` last.
+    assert_eq!(P::FatigueStrengthCoefficient.index(), base + 2 + NEW_IDS.len());
+    assert_eq!(P::COUNT, base + 3 + NEW_IDS.len());
 }
 
 #[test]

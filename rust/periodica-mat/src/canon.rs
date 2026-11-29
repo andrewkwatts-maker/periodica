@@ -200,6 +200,7 @@ pub fn lookup(canon_key: &str) -> Option<Mapping> {
         // G_IC is a fracture energy in the same units; mode II and
         // delamination are separate quantities and stay unmapped.
         "fractureenergyjm2" | "mode1toughnessgicjm2" => map!(FractureEnergy),
+        // Stored as given: m/cycle for dK in MPa*sqrt(m), see `PropertyId::PARIS_DELTA_K_REF_PA_SQRT_M`.
         "parisc" => map!(ParisC),
         "parism" => map!(ParisM),
         "thresholddeltakmpasqrtm" => map!(ThresholdDeltaK, MPA),
@@ -218,6 +219,7 @@ pub fn lookup(canon_key: &str) -> Option<Mapping> {
         // same quantity. Contact (Hertzian) fatigue is not, and stays ignored.
         "fatiguelimitmpa" | "bendingfatiguelimitmpa" => map!(FatigueLimit, MPA),
         "fatiguestrengthexponent" => map!(FatigueStrengthExponent),
+        "fatiguestrengthcoefficientmpa" => map!(FatigueStrengthCoefficient, MPA),
         "endurancelimitcycles" => map!(EnduranceLimitCycles),
 
         // ── Failure criteria ─────────────────────────────────────────────
@@ -417,7 +419,6 @@ pub fn is_ignored(canon_key: &str) -> bool {
             | "mode2toughnessgiicjm2"
             | "delaminationtoughnessjm2"
             // Fatigue curve-shape parameters.
-            | "fatiguestrengthcoefficientmpa"
             | "fatiguestrengthratio"
             | "sncurveslope"
             // Rock/soil test-specific quantities.
