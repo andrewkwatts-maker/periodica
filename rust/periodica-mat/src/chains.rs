@@ -22,7 +22,7 @@
 use crate::property::PropertyId as P;
 use crate::table::{PropertyTable, Source};
 
-use crate::derive::{KGF_MM2_PA, TABOR_CONSTRAINT_FACTOR};
+use crate::derive::{DUCTILE_ELONGATION_PCT, KGF_MM2_PA, TABOR_CONSTRAINT_FACTOR};
 
 /// Rockwell C to Vickers, ASTM E140 approximate conversion table
 /// (`HRC`, `HV`), used by piecewise-linear interpolation.
@@ -38,6 +38,15 @@ const HRC_TO_HV: [(f64, f64); 10] = [
     (60.0, 697.0),
     (65.0, 832.0),
 ];
+
+/// Angle between a Vickers pyramid face and the indented surface, in degrees: the
+/// faces are 136 degrees apart (ASTM E92 and ISO 6507), so `(180 - 136) / 2 = 22`.
+const VICKERS_FACE_ANGLE_DEG: f64 = 22.0;
+
+/// Onset of plastic flow under an indenter, `p_m / Y ~ 1.1` (K. L. Johnson, *Contact
+/// Mechanics*, Cambridge University Press, 1985, ch. 6). Below it the indentation is
+/// elastic and no plastic hardness exists.
+const INDENT_YIELD_ONSET: f64 = 1.1;
 
 /// Coefficient of the mean-absolute-slope correlation `m = 0.125 (sigma * 1e6)^0.402`,
 /// `sigma` the rms roughness in metres. Source as read: P. Teertstra, "Calculating
@@ -104,10 +113,39 @@ fn hardness_pa(t: &mut PropertyTable) -> bool {
         .get(P::YieldStrength)
         .filter(|v| *v > 0.0 && crate::derive::shows_ductile_metal(t))
         .map(|y| TABOR_CONSTRAINT_FACTOR * y);
-    match from_scale.or(from_yield) {
+    match from_scale.or(from_yield).or_else(|| cavity_hardness(t)) {
         Some(h) => t.set_if_better(P::Hardness, h, Source::Estimated),
         None => false,
     }
+}
+
+/// Indentation hardness of an elastic-plastic solid that is not a ductile metal, from
+/// yield `Y`, Young's modulus `E` and Poisson's ratio `nu` by Johnson's expanding
+/// cavity model for a conical indenter of face angle `beta` (K. L. Johnson, "The
+/// correlation of indentation experiments", J. Mech. Phys. Solids 18(2), 1970, pp.
+/// 115-126; *Contact Mechanics*, CUP 1985, ch. 6; the form below is as recalled from
+/// that literature, the papers were not read):
+/// `H / Y = (2/3) [1 + ln((E tan(beta) / Y + 4 (1 - 2 nu)) / (6 (1 - nu)))]`,
+/// with `beta` the Vickers face angle [`VICKERS_FACE_ANGLE_DEG`].
+///
+/// Validity: an isotropic solid that yields before it fractures (a stated elongation
+/// of at least the lower bound of [`DUCTILE_ELONGATION_PCT`]), `nu < 0.5`, and a
+/// ratio between [`INDENT_YIELD_ONSET`] and the rigid-plastic limit
+/// [`TABOR_CONSTRAINT_FACTOR`], where it is capped. Outside that the function is `None`:
+/// a rubber (`E tan(beta) / Y` far below 1) or a brittle or cohesive-frictional solid
+/// (no stated elongation) gets no hardness. It ignores viscoelastic recovery and the
+/// pressure dependence of polymer yield, so it is `Estimated`.
+fn cavity_hardness(t: &PropertyTable) -> Option<f64> {
+    let y = t.get(P::YieldStrength).filter(|v| *v > 0.0)?;
+    let e = t.get(P::YoungsModulus).filter(|v| *v > 0.0)?;
+    let nu = t.get(P::PoissonsRatio).filter(|v| *v > -1.0 && *v < 0.5)?;
+    t.get(P::ElongationPct).filter(|v| *v >= DUCTILE_ELONGATION_PCT.0)?;
+    // direct-float: periodica-mat sits below Arithma; the chain style here is plain f64
+    let tan_beta = VICKERS_FACE_ANGLE_DEG.to_radians().tan();
+    let arg = (e * tan_beta / y + 4.0 * (1.0 - 2.0 * nu)) / (6.0 * (1.0 - nu));
+    let ratio = 2.0 / 3.0 * (1.0 + arg.ln());
+    (ratio.is_finite() && ratio >= INDENT_YIELD_ONSET)
+        .then(|| ratio.min(TABOR_CONSTRAINT_FACTOR) * y)
 }
 
 /// Tensile strength `f_t = UTS` where the sheet states no separate `f_t`.
@@ -212,6 +250,26 @@ mod tests {
         crate::derive::fill_derived(&mut t);
         assert_eq!(t.source(P::HardnessVickers), Source::Estimated);
         assert!(!t.has(P::Hardness));
+    }
+
+    #[test]
+    fn cavity_hardness_needs_ductility_and_a_plastic_ratio() {
+        let base = [
+            (P::YieldStrength, 66.0e6),
+            (P::YoungsModulus, 2.4e9),
+            (P::PoissonsRatio, 0.38),
+        ];
+        let mut brittle = table(&base);
+        interface_chains(&mut brittle);
+        assert!(!brittle.has(P::Hardness));
+        let mut rubber = table(&[
+            (P::YieldStrength, 16.0e6),
+            (P::YoungsModulus, 2.1e6),
+            (P::PoissonsRatio, 0.4998),
+            (P::ElongationPct, 500.0),
+        ]);
+        interface_chains(&mut rubber);
+        assert!(!rubber.has(P::Hardness));
     }
 
     #[test]

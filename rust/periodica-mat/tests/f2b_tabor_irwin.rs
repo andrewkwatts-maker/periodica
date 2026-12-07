@@ -182,3 +182,40 @@ fn irwin_is_plane_strain_with_poisson_and_estimated_without() {
     let want_half = 0.75 * k * k / e;
     assert!((half.get(P::Jic).unwrap() - want_half).abs() < 1e-9 * want_half);
 }
+
+/// Covestro Makrolon 2405 data sheet (UL Prospector copy, read): ball indentation
+/// hardness 115 MPa, ISO 2039-1. It is a ball test, so it is the nearest measured
+/// anchor for a Vickers-geometry estimate, not an identical scale.
+const MAKROLON_BALL_HARDNESS_PA: f64 = 115.0e6;
+
+/// Largest relative error the cavity-model hardness may show against the measurement.
+/// Measured at the time of writing: 6.76 %; tighten, never loosen.
+const CAVITY_HARDNESS_TOLERANCE: f64 = 0.07;
+
+#[test]
+fn polycarbonate_sheet_gets_a_derived_hardness_and_nonzero_friction() {
+    let r = sheet("active/materials/Polycarbonate_Makrolon.json");
+    let h = r.bulk.get(P::Hardness).expect("derived hardness");
+    assert_eq!(r.bulk.source(P::Hardness), Source::Estimated);
+    let err = (h - MAKROLON_BALL_HARDNESS_PA).abs() / MAKROLON_BALL_HARDNESS_PA;
+    eprintln!("PC1 derived H = {h:.4e} Pa, measured 1.15e8 Pa, error {:.2} %", 100.0 * err);
+    assert!(err <= CAVITY_HARDNESS_TOLERANCE, "error {err}");
+    let y = r.bulk.get(P::YieldStrength).unwrap();
+    let mu_adhesion = y / 3.0_f64.sqrt() / h;
+    eprintln!("PC1 adhesion friction tau_j / H = {mu_adhesion:.4}");
+    assert!(mu_adhesion > 0.0 && mu_adhesion.is_finite());
+}
+
+#[test]
+fn measured_hardness_beats_the_cavity_estimate() {
+    let mut t = table(&[
+        (P::YieldStrength, 66.0e6),
+        (P::YoungsModulus, 2.4e9),
+        (P::PoissonsRatio, 0.38),
+        (P::ElongationPct, 50.0),
+        (P::Hardness, 90.0e6),
+    ]);
+    fill_derived(&mut t);
+    assert_eq!(t.get(P::Hardness), Some(90.0e6));
+    assert_eq!(t.source(P::Hardness), Source::Datasheet);
+}

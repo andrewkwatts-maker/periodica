@@ -402,7 +402,7 @@ const METALLIC_RESISTIVITY_MAX: f64 = 2.0e-6;
 /// Elongation at break (%) between which a table counts as ductile: below the
 /// lower bound the material is brittle; above the upper it is taken for an
 /// elastomer unless a metallic resistivity says otherwise.
-const DUCTILE_ELONGATION_PCT: (f64, f64) = (1.0, 60.0);
+pub(crate) const DUCTILE_ELONGATION_PCT: (f64, f64) = (1.0, 60.0);
 
 /// Whether the table shows ductile-metal behaviour, the domain of Tabor's
 /// rules. A stated resistivity that is not metallic rules it out whatever the
