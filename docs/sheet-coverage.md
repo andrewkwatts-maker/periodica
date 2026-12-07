@@ -26,7 +26,7 @@ Active sheets ingested: 438. Counts are sheets carrying the property in `bulk`.
 | FlexuralStrength | Pa | 2 |
 | StrengthCoefficient | Pa | 7 |
 | StrainHardeningExponent | 1 | 9 |
-| ElongationPct | % | 107 |
+| ElongationPct | % | 108 |
 | ReductionOfAreaPct | % | 30 |
 | HardnessVickers | HV | 108 |
 | HardnessBrinell | HB | 28 |
@@ -61,8 +61,8 @@ Active sheets ingested: 438. Counts are sheets carrying the property in `bulk`.
 | SolidusTemperature | K | 1 |
 | LiquidusTemperature | K | 1 |
 | GlassTransition | K | 2 |
-| ElectricalResistivity | Ohm*m | 181 |
-| ElectricalConductivity | S/m | 181 |
+| ElectricalResistivity | Ohm*m | 182 |
+| ElectricalConductivity | S/m | 182 |
 | RelativePermittivity | 1 | 3 |
 | DielectricStrength | V/m | 2 |
 | ResistivityTempCoeff | 1/K | 1 |
@@ -96,7 +96,7 @@ Active sheets ingested: 438. Counts are sheets carrying the property in `bulk`.
 | SurfaceSlopeRms | rad | 1 |
 | KineticStaticRatio | 1 | 0 |
 | TensileStrength | Pa | 130 |
-| Hardness | Pa | 106 |
+| Hardness | Pa | 108 |
 | Remanence | T | 0 |
 | IntrinsicCoercivity | A/m | 0 |
 | StressOptic | m^2/N | 1 |
