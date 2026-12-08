@@ -24,6 +24,52 @@ impl Spectrum {
         }
     }
 
+    /// Samples a smooth positive `f` at every `stride`-th bin and fills the bins between by
+    /// 4-point Lagrange interpolation of `ln f` (end intervals use the one-sided stencil).
+    /// The node bins are exactly `f`. Where the layout has no whole nodes (`bins - 1` not a
+    /// multiple of `stride`, fewer than 4 nodes) or a node is not finite and positive, every
+    /// bin is sampled directly, so the result is never an extrapolation across a zero.
+    pub fn sample_log_cubic(
+        lo: f64,
+        hi: f64,
+        bins: usize,
+        stride: usize,
+        f: impl Fn(f64) -> f64,
+    ) -> Self {
+        let n = bins.max(2);
+        let last = n - 1;
+        if stride < 2 || last % stride != 0 || last / stride < LAGRANGE_POINTS - 1 {
+            return Self::sample(lo, hi, n, f);
+        }
+        let step = (hi - lo) / last as f64;
+        let nodes: Vec<f64> = (0..=last / stride)
+            .map(|k| f(lo + step * (k * stride) as f64))
+            .collect();
+        if nodes.iter().any(|v| !(v.is_finite() && *v > 0.0)) {
+            return Self::sample(lo, hi, n, f);
+        }
+        let logs: Vec<f64> = nodes.iter().map(|v| v.ln()).collect();
+        let weights = lagrange_weights(stride);
+        let mut values = Vec::with_capacity(n);
+        for (k, node) in nodes[..nodes.len() - 1].iter().enumerate() {
+            values.push(*node);
+            let first = k.saturating_sub(1).min(logs.len() - LAGRANGE_POINTS);
+            let stencil = &logs[first..first + LAGRANGE_POINTS];
+            let table = &weights[(k - first) * (stride - 1)..][..stride - 1];
+            values.extend(
+                table
+                    .iter()
+                    .map(|w| w.iter().zip(stencil).map(|(w, l)| w * l).sum::<f64>().exp()),
+            );
+        }
+        values.push(nodes[nodes.len() - 1]);
+        Self {
+            lo,
+            hi,
+            bins: values,
+        }
+    }
+
     /// A constant spectrum.
     pub fn flat(lo: f64, hi: f64, bins: usize, value: f64) -> Self {
         Self::sample(lo, hi, bins, |_| value)
@@ -47,6 +93,30 @@ impl Spectrum {
         let inner: f64 = self.bins[1..n - 1].iter().sum();
         h * (inner + 0.5 * (self.bins[0] + self.bins[n - 1]))
     }
+}
+
+/// Interpolation points of the cubic sampler.
+const LAGRANGE_POINTS: usize = 4;
+
+/// Cubic Lagrange weights for the `stride - 1` bins inside an interval, for each stencil
+/// position of the interval (first, second, third of the four nodes), in that order.
+fn lagrange_weights(stride: usize) -> Vec<[f64; LAGRANGE_POINTS]> {
+    (0..LAGRANGE_POINTS - 1)
+        .flat_map(|slot| {
+            (1..stride).map(move |off| lagrange_at(slot as f64 + off as f64 / stride as f64))
+        })
+        .collect()
+}
+
+/// The four cubic Lagrange weights on nodes `0..=3` at position `t`.
+fn lagrange_at(t: f64) -> [f64; LAGRANGE_POINTS] {
+    // direct-float: cubic Lagrange weights of the sampler, an interpolation rule not a model formula
+    [
+        -(t - 1.0) * (t - 2.0) * (t - 3.0) / 6.0,
+        t * (t - 2.0) * (t - 3.0) / 2.0,
+        -t * (t - 1.0) * (t - 3.0) / 2.0,
+        t * (t - 1.0) * (t - 2.0) / 6.0,
+    ]
 }
 
 /// Width in metres of the luminous band: the integral of the CIE y-bar over wavelength.
@@ -105,5 +175,28 @@ mod tests {
     fn integral_of_flat() {
         let s = Spectrum::flat(0.0, 2.0, 11, 3.0);
         assert!((s.integral() - 6.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn log_cubic_reproduces_a_smooth_function_and_its_nodes() {
+        let f = |x: f64| (0.5 * x - 0.01 * x * x).exp();
+        let dense = Spectrum::sample(0.0, 40.0, 41, f);
+        let cubic = Spectrum::sample_log_cubic(0.0, 40.0, 41, 10, f);
+        for (i, (d, c)) in dense.bins.iter().zip(&cubic.bins).enumerate() {
+            assert!((d - c).abs() <= 1e-12 * d, "bin {i}: {d} vs {c}");
+            if i % 10 == 0 {
+                assert_eq!(d.to_bits(), c.to_bits(), "node {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn log_cubic_samples_densely_across_a_zero_or_a_bad_layout() {
+        let zero_node = |x: f64| if x < 15.0 { 0.0 } else { x };
+        for (bins, stride) in [(41, 10), (41, 7), (41, 1), (31, 10)] {
+            let dense = Spectrum::sample(0.0, 40.0, bins, zero_node);
+            let cubic = Spectrum::sample_log_cubic(0.0, 40.0, bins, stride, zero_node);
+            assert_eq!(dense, cubic, "bins {bins} stride {stride}");
+        }
     }
 }

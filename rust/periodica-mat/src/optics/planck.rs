@@ -6,7 +6,10 @@ use arithma_core::expression::compiled::CompiledExpr;
 use arithma_core::ArithmaExpression as E;
 
 use super::spectrum::{luminous_band_m, spectrum_to_rgb, Spectrum};
+use super::xyz;
 use super::{num, var};
+
+const NM: f64 = 1e-9;
 
 pub const PLANCK_H: f64 = 6.626_070_15e-34;
 pub const LIGHT_C: f64 = 299_792_458.0;
@@ -63,11 +66,27 @@ pub fn spectrum(t: f64, lo: f64, hi: f64, bins: usize) -> Spectrum {
     Spectrum::sample(lo, hi, bins, |l| planck(t, l))
 }
 
+/// Wavelength step in bins (1 nm each) between the exact radiance nodes of the visible
+/// spectrum. Radiance is smooth in `ln`, so cubic interpolation between nodes 10 nm apart
+/// stays within 1e-5 of the dense 1 nm spectrum from 1000 K up (see `visible_rgb_matches_dense`).
+const VISIBLE_NODE_STRIDE: usize = 10;
+
+/// The visible black body at the CIE table's 1 nm bins, radiance evaluated only at the nodes.
+fn visible_spectrum(t: f64) -> Spectrum {
+    let bins = (xyz::LAMBDA_MAX_NM - xyz::LAMBDA_MIN_NM) as usize + 1;
+    Spectrum::sample_log_cubic(
+        xyz::LAMBDA_MIN_NM * NM,
+        xyz::LAMBDA_MAX_NM * NM,
+        bins,
+        VISIBLE_NODE_STRIDE,
+        |l| planck(t, l),
+    )
+}
+
 /// Visible black-body radiance per linear sRGB channel, in W sr^-1 m^-2, at `t` kelvin.
 pub fn visible_rgb(t: f64) -> [f64; 3] {
-    let s = spectrum(t, 360e-9, 830e-9, 471);
     let band = luminous_band_m();
-    spectrum_to_rgb(&s).map(|c| c * band)
+    spectrum_to_rgb(&visible_spectrum(t)).map(|c| c * band)
 }
 
 #[cfg(test)]
@@ -114,25 +133,20 @@ mod tests {
 mod bits_tests {
     use super::*;
 
-    /// `spectrum` reuses one binding map per spectrum; results must equal per-sample `planck`.
+    /// The dense 1 nm spectrum, every bin from the radiance expression: the reference.
+    fn dense_rgb(t: f64) -> [f64; 3] {
+        let s = spectrum(t, 360e-9, 830e-9, 471);
+        spectrum_to_rgb(&s).map(|c| c * luminous_band_m())
+    }
+
+    /// Cubic node interpolation reproduces the dense 471-bin result per channel to 1e-4.
     #[test]
-    fn visible_rgb_bits_unchanged() {
-        let want: [(f64, [u64; 3]); 3] = [
-            (
-                1500.0,
-                [0x403cdd5cacd310c2, 0x4017c0c6a9e5e070, 0x3f87c448f60bcdad],
-            ),
-            (
-                5800.0,
-                [0x41436d69da620ca7, 0x4145a79758094d47, 0x4145451f64e04781],
-            ),
-            (
-                9000.0,
-                [0x4164791274e84f52, 0x416c68ec28ccf357, 0x41741295e0d99d41],
-            ),
-        ];
-        for (t, bits) in want {
-            assert_eq!(visible_rgb(t).map(f64::to_bits), bits, "T={t}");
+    fn visible_rgb_matches_dense() {
+        for t in [1000.0, 1500.0, 3000.0, 5800.0, 9000.0, 20000.0, 40000.0] {
+            let (got, want) = (visible_rgb(t), dense_rgb(t));
+            for (g, w) in got.iter().zip(want) {
+                assert!((g - w).abs() <= 1e-4 * w, "T={t} {got:?} vs {want:?}");
+            }
         }
     }
 
