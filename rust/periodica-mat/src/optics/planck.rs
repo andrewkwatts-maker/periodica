@@ -1,13 +1,12 @@
 //! Black-body spectral radiance as an Arithma expression.
 
-use std::cell::RefCell;
 use std::sync::OnceLock;
 
-use arithma_core::expression::{ArithmaBindings, Evaluable};
+use arithma_core::expression::compiled::CompiledExpr;
 use arithma_core::ArithmaExpression as E;
 
 use super::spectrum::{luminous_band_m, spectrum_to_rgb, Spectrum};
-use super::{eval, num, var};
+use super::{num, var};
 
 pub const PLANCK_H: f64 = 6.626_070_15e-34;
 pub const LIGHT_C: f64 = 299_792_458.0;
@@ -33,9 +32,19 @@ fn in_domain(t: f64, lambda: f64) -> bool {
         && PLANCK_H * LIGHT_C / (lambda * BOLTZMANN_K * t) <= 700.0
 }
 
-fn radiance() -> &'static E {
-    static EXPR: OnceLock<E> = OnceLock::new();
-    EXPR.get_or_init(radiance_expr)
+/// The radiance expression compiled once over `[l, t]`; `None` only if Arithma refuses it.
+fn radiance() -> Option<&'static CompiledExpr> {
+    static COMPILED: OnceLock<Option<CompiledExpr>> = OnceLock::new();
+    COMPILED
+        .get_or_init(|| CompiledExpr::new(&radiance_expr(), &["l", "t"]).ok())
+        .as_ref()
+}
+
+/// Radiance at a point already known to be in the domain; NaN if the expression is refused.
+fn radiance_at(t: f64, lambda: f64) -> f64 {
+    radiance()
+        .and_then(|c| c.eval(&[lambda, t]).ok())
+        .unwrap_or(f64::NAN)
 }
 
 /// Spectral radiance in W sr^-1 m^-3 at temperature `t` (K) and wavelength `lambda` (m).
@@ -45,26 +54,13 @@ pub fn planck(t: f64, lambda: f64) -> f64 {
     if !in_domain(t, lambda) {
         return 0.0;
     }
-    eval(radiance(), &[("l", lambda), ("t", t)])
+    radiance_at(t, lambda)
 }
 
-/// The black-body spectrum over `[lo, hi]` metres in `bins` samples. The variable bindings
-/// are built once per spectrum and only `l` is rewritten per sample.
+/// The black-body spectrum over `[lo, hi]` metres in `bins` samples, through the one
+/// compiled radiance expression (no per-sample allocation).
 pub fn spectrum(t: f64, lo: f64, hi: f64, bins: usize) -> Spectrum {
-    let bindings = RefCell::new(ArithmaBindings::from([
-        ("l".to_string(), lo),
-        ("t".to_string(), t),
-    ]));
-    Spectrum::sample(lo, hi, bins, |l| {
-        if !in_domain(t, l) {
-            return 0.0;
-        }
-        let mut b = bindings.borrow_mut();
-        if let Some(slot) = b.get_mut("l") {
-            *slot = l;
-        }
-        radiance().evaluate(&b).unwrap_or(f64::NAN)
-    })
+    Spectrum::sample(lo, hi, bins, |l| planck(t, l))
 }
 
 /// Visible black-body radiance per linear sRGB channel, in W sr^-1 m^-2, at `t` kelvin.
