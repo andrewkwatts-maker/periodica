@@ -1,7 +1,9 @@
 //! Black-body spectral radiance as an Arithma expression.
 
+use std::cell::RefCell;
 use std::sync::OnceLock;
 
+use arithma_core::expression::{ArithmaBindings, Evaluable};
 use arithma_core::ArithmaExpression as E;
 
 use super::spectrum::{luminous_band_m, spectrum_to_rgb, Spectrum};
@@ -22,23 +24,47 @@ pub fn radiance_expr() -> E {
     E::div(num(2.0 * hc * LIGHT_C), denom)
 }
 
+/// Whether `(t, lambda)` is a valid point whose exponential does not overflow.
+fn in_domain(t: f64, lambda: f64) -> bool {
+    t > 0.0
+        && lambda > 0.0
+        && t.is_finite()
+        && lambda.is_finite()
+        && PLANCK_H * LIGHT_C / (lambda * BOLTZMANN_K * t) <= 700.0
+}
+
+fn radiance() -> &'static E {
+    static EXPR: OnceLock<E> = OnceLock::new();
+    EXPR.get_or_init(radiance_expr)
+}
+
 /// Spectral radiance in W sr^-1 m^-3 at temperature `t` (K) and wavelength `lambda` (m).
 /// Returns 0 where `h c / (lambda k T)` overflows the exponential (tiny `lambda T`) and for
 /// non-positive or non-finite inputs, never NaN.
 pub fn planck(t: f64, lambda: f64) -> f64 {
-    if !(t > 0.0 && lambda > 0.0 && t.is_finite() && lambda.is_finite()) {
+    if !in_domain(t, lambda) {
         return 0.0;
     }
-    if PLANCK_H * LIGHT_C / (lambda * BOLTZMANN_K * t) > 700.0 {
-        return 0.0;
-    }
-    static EXPR: OnceLock<E> = OnceLock::new();
-    eval(EXPR.get_or_init(radiance_expr), &[("l", lambda), ("t", t)])
+    eval(radiance(), &[("l", lambda), ("t", t)])
 }
 
-/// The black-body spectrum over `[lo, hi]` metres in `bins` samples.
+/// The black-body spectrum over `[lo, hi]` metres in `bins` samples. The variable bindings
+/// are built once per spectrum and only `l` is rewritten per sample.
 pub fn spectrum(t: f64, lo: f64, hi: f64, bins: usize) -> Spectrum {
-    Spectrum::sample(lo, hi, bins, |l| planck(t, l))
+    let bindings = RefCell::new(ArithmaBindings::from([
+        ("l".to_string(), lo),
+        ("t".to_string(), t),
+    ]));
+    Spectrum::sample(lo, hi, bins, |l| {
+        if !in_domain(t, l) {
+            return 0.0;
+        }
+        let mut b = bindings.borrow_mut();
+        if let Some(slot) = b.get_mut("l") {
+            *slot = l;
+        }
+        radiance().evaluate(&b).unwrap_or(f64::NAN)
+    })
 }
 
 /// Visible black-body radiance per linear sRGB channel, in W sr^-1 m^-2, at `t` kelvin.
@@ -85,5 +111,42 @@ mod tests {
         let sigma = 5.670_374_419e-8;
         let want = sigma * t.powi(4) / std::f64::consts::PI;
         assert!((total - want).abs() / want < 0.01, "{total} vs {want}");
+    }
+}
+
+#[cfg(test)]
+mod bits_tests {
+    use super::*;
+
+    /// `spectrum` reuses one binding map per spectrum; results must equal per-sample `planck`.
+    #[test]
+    fn visible_rgb_bits_unchanged() {
+        let want: [(f64, [u64; 3]); 3] = [
+            (
+                1500.0,
+                [0x403cdd5cacd310c2, 0x4017c0c6a9e5e070, 0x3f87c448f60bcdad],
+            ),
+            (
+                5800.0,
+                [0x41436d69da620ca7, 0x4145a79758094d47, 0x4145451f64e04781],
+            ),
+            (
+                9000.0,
+                [0x4164791274e84f52, 0x416c68ec28ccf357, 0x41741295e0d99d41],
+            ),
+        ];
+        for (t, bits) in want {
+            assert_eq!(visible_rgb(t).map(f64::to_bits), bits, "T={t}");
+        }
+    }
+
+    #[test]
+    fn spectrum_matches_planck_per_sample() {
+        let s = spectrum(5800.0, 360e-9, 830e-9, 471);
+        let n = s.bins.len();
+        for (i, v) in s.bins.iter().enumerate() {
+            let l = 360e-9 + (830e-9 - 360e-9) * i as f64 / (n - 1) as f64;
+            assert_eq!(v.to_bits(), planck(5800.0, l).to_bits(), "bin {i}");
+        }
     }
 }
