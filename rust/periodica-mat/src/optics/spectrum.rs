@@ -24,11 +24,12 @@ impl Spectrum {
         }
     }
 
-    /// Samples a smooth positive `f` at every `stride`-th bin and fills the bins between by
-    /// 4-point Lagrange interpolation of `ln f` (end intervals use the one-sided stencil).
-    /// The node bins are exactly `f`. Where the layout has no whole nodes (`bins - 1` not a
-    /// multiple of `stride`, fewer than 4 nodes) or a node is not finite and positive, every
-    /// bin is sampled directly, so the result is never an extrapolation across a zero.
+    /// Samples a smooth positive `f` at nodes every `stride` bins from `lo` and fills the bins
+    /// between by 4-point Lagrange interpolation of `ln f` (end intervals use the one-sided
+    /// stencil). Node bins are exactly `f`. When `bins - 1` is not a multiple of `stride`,
+    /// `f` is also evaluated at the one node past `hi` that closes the last interval. With
+    /// fewer than 4 nodes, or a node not finite and positive, every bin is sampled directly,
+    /// so the result is never an interpolation across a zero.
     pub fn sample_log_cubic(
         lo: f64,
         hi: f64,
@@ -38,11 +39,12 @@ impl Spectrum {
     ) -> Self {
         let n = bins.max(2);
         let last = n - 1;
-        if stride < 2 || last % stride != 0 || last / stride < LAGRANGE_POINTS - 1 {
+        let node_count = last.div_ceil(stride.max(1)) + 1;
+        if stride < 2 || node_count < LAGRANGE_POINTS {
             return Self::sample(lo, hi, n, f);
         }
         let step = (hi - lo) / last as f64;
-        let nodes: Vec<f64> = (0..=last / stride)
+        let nodes: Vec<f64> = (0..node_count)
             .map(|k| f(lo + step * (k * stride) as f64))
             .collect();
         if nodes.iter().any(|v| !(v.is_finite() && *v > 0.0)) {
@@ -50,10 +52,10 @@ impl Spectrum {
         }
         let logs: Vec<f64> = nodes.iter().map(|v| v.ln()).collect();
         let weights = lagrange_weights(stride);
-        let mut values = Vec::with_capacity(n);
-        for (k, node) in nodes[..nodes.len() - 1].iter().enumerate() {
+        let mut values = Vec::with_capacity(node_count * stride);
+        for (k, node) in nodes[..node_count - 1].iter().enumerate() {
             values.push(*node);
-            let first = k.saturating_sub(1).min(logs.len() - LAGRANGE_POINTS);
+            let first = k.saturating_sub(1).min(node_count - LAGRANGE_POINTS);
             let stencil = &logs[first..first + LAGRANGE_POINTS];
             let table = &weights[(k - first) * (stride - 1)..][..stride - 1];
             values.extend(
@@ -62,7 +64,7 @@ impl Spectrum {
                     .map(|w| w.iter().zip(stencil).map(|(w, l)| w * l).sum::<f64>().exp()),
             );
         }
-        values.push(nodes[nodes.len() - 1]);
+        values.truncate(n);
         Self {
             lo,
             hi,
@@ -77,10 +79,21 @@ impl Spectrum {
 
     /// Linear interpolation; zero outside the band.
     pub fn at(&self, lambda: f64) -> f64 {
+        self.at_scaled(lambda, self.bins_per_metre())
+    }
+
+    /// Bins per metre of wavelength, the factor `at_scaled` needs; hoists the division out of
+    /// loops that read many wavelengths.
+    fn bins_per_metre(&self) -> f64 {
+        (self.bins.len().saturating_sub(1)) as f64 / (self.hi - self.lo)
+    }
+
+    /// `at` with the factor from `bins_per_metre` already computed.
+    fn at_scaled(&self, lambda: f64, bins_per_metre: f64) -> f64 {
         if lambda < self.lo || lambda > self.hi || self.bins.len() < 2 {
             return 0.0;
         }
-        let pos = (lambda - self.lo) / (self.hi - self.lo) * (self.bins.len() - 1) as f64;
+        let pos = (lambda - self.lo) * bins_per_metre;
         let i = (pos.floor() as usize).min(self.bins.len() - 2);
         let t = pos - i as f64;
         self.bins[i] * (1.0 - t) + self.bins[i + 1] * t
@@ -130,8 +143,9 @@ pub fn luminous_band_m() -> f64 {
 pub fn spectrum_to_rgb(s: &Spectrum) -> [f64; 3] {
     let t = xyz::table();
     let mut acc = [0.0; 3];
+    let scale = s.bins_per_metre();
     for (i, c) in t.cmf.iter().enumerate() {
-        let v = s.at((xyz::LAMBDA_MIN_NM + i as f64) * 1e-9);
+        let v = s.at_scaled((xyz::LAMBDA_MIN_NM + i as f64) * 1e-9, scale);
         for (a, w) in acc.iter_mut().zip(c) {
             *a += v * w;
         }
@@ -191,9 +205,20 @@ mod tests {
     }
 
     #[test]
+    fn log_cubic_closes_a_partial_last_interval_past_the_band() {
+        let f = |x: f64| (0.02 * x).exp();
+        let dense = Spectrum::sample(0.0, 40.0, 41, f);
+        let cubic = Spectrum::sample_log_cubic(0.0, 40.0, 41, 7, f);
+        assert_eq!(cubic.bins.len(), 41);
+        for (d, c) in dense.bins.iter().zip(&cubic.bins) {
+            assert!((d - c).abs() <= 1e-4 * d, "{d} vs {c}");
+        }
+    }
+
+    #[test]
     fn log_cubic_samples_densely_across_a_zero_or_a_bad_layout() {
         let zero_node = |x: f64| if x < 15.0 { 0.0 } else { x };
-        for (bins, stride) in [(41, 10), (41, 7), (41, 1), (31, 10)] {
+        for (bins, stride) in [(41, 10), (41, 7), (41, 1), (31, 10), (41, 15)] {
             let dense = Spectrum::sample(0.0, 40.0, bins, zero_node);
             let cubic = Spectrum::sample_log_cubic(0.0, 40.0, bins, stride, zero_node);
             assert_eq!(dense, cubic, "bins {bins} stride {stride}");

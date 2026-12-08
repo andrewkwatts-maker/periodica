@@ -67,9 +67,9 @@ pub fn spectrum(t: f64, lo: f64, hi: f64, bins: usize) -> Spectrum {
 }
 
 /// Wavelength step in bins (1 nm each) between the exact radiance nodes of the visible
-/// spectrum. Radiance is smooth in `ln`, so cubic interpolation between nodes 10 nm apart
-/// stays within 1e-5 of the dense 1 nm spectrum from 1000 K up (see `visible_rgb_matches_dense`).
-const VISIBLE_NODE_STRIDE: usize = 10;
+/// spectrum. Radiance is smooth in `ln`, so cubic interpolation between nodes 20 nm apart
+/// stays within 2e-5 of the dense 1 nm spectrum from 1000 K up (see `visible_rgb_matches_dense`).
+const VISIBLE_NODE_STRIDE: usize = 20;
 
 /// The visible black body at the CIE table's 1 nm bins, radiance evaluated only at the nodes.
 fn visible_spectrum(t: f64) -> Spectrum {
