@@ -231,7 +231,7 @@ impl Count {
                 } else if n.as_i64().is_some() {
                     Err(bad("must not be negative"))
                 } else {
-                    Count::real(n.as_f64().unwrap_or(f64::NAN)).map_err(|why| bad(why))
+                    Count::real(n.as_f64().unwrap_or(f64::NAN)).map_err(bad)
                 }
             }
             _ => Err(bad("must be a number")),

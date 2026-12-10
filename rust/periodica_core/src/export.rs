@@ -252,7 +252,7 @@ pub fn export_vtk_legacy(
     for iz in 0..nz {
         for iy in 0..ny {
             for ix in 0..nx {
-                let _ = write!(out, "{}\n", phase_grid.data[ix][iy][iz]);
+                let _ = writeln!(out, "{}", phase_grid.data[ix][iy][iz]);
             }
         }
     }
@@ -271,7 +271,7 @@ pub fn export_vtk_legacy(
         for iz in 0..nz {
             for iy in 0..ny {
                 for ix in 0..nx {
-                    let _ = write!(out, "{:.6}\n", pg.data[ix][iy][iz]);
+                    let _ = writeln!(out, "{:.6}", pg.data[ix][iy][iz]);
                 }
             }
         }
@@ -332,7 +332,7 @@ pub fn export_stl(
                 n[0], n[1], n[2], v0[0], v0[1], v0[2], v1[0], v1[1], v1[2], v2[0], v2[1], v2[2]
             );
         }
-        let _ = write!(src, "endsolid {name}\n");
+        let _ = writeln!(src, "endsolid {name}");
         write_text_file(out_path, &src)?;
     }
     Ok(out_path.to_path_buf())
@@ -485,12 +485,15 @@ fn phase_hash_color(name: &str) -> (u8, u8, u8) {
     )
 }
 
+/// One boundary triangle: `(normal, v0, v1, v2)`.
+type BoundaryTriangle = ([f64; 3], [f64; 3], [f64; 3], [f64; 3]);
+
 /// Emit all voxel boundary quads as triangles. Returns `(normal, v0, v1, v2)`.
 fn boundary_triangles(
     grid: &crate::sample::VoxelGrid,
     lo: [f64; 3],
     vs: f64,
-) -> Vec<([f64; 3], [f64; 3], [f64; 3], [f64; 3])> {
+) -> Vec<BoundaryTriangle> {
     let mut tris = Vec::new();
     for (quad, normal, _) in boundary_quads(grid, lo, vs) {
         tris.push((normal, quad[0], quad[1], quad[2]));

@@ -223,7 +223,8 @@ pub fn build_backbone(sequence: &str, phi_psi: &[(f64, f64)]) -> Result<Vec<Back
 /// Classify a (φ, ψ) pair into a Ramachandran region.
 /// `pair.phi` and `pair.psi` are in **degrees**.
 pub fn ramachandran_region(pair: PhiPsi) -> RamachandranRegion {
-    let regions: &[(&str, (f64, f64, f64, f64), RamachandranRegion)] = &[
+    type RegionRow = (&'static str, (f64, f64, f64, f64), RamachandranRegion);
+    let regions: &[RegionRow] = &[
         (
             "alpha_helix",
             REGION_ALPHA_HELIX,
@@ -409,9 +410,9 @@ fn covariance_3x3(a_c: &[[f64; 3]], b_c: &[[f64; 3]]) -> Matrix3<f64> {
     // H = A^T B
     let mut h = [[0.0f64; 3]; 3];
     for i in 0..a_c.len() {
-        for r in 0..3 {
-            for c in 0..3 {
-                h[r][c] += a_c[i][r] * b_c[i][c];
+        for (r, h_row) in h.iter_mut().enumerate() {
+            for (c, h_rc) in h_row.iter_mut().enumerate() {
+                *h_rc += a_c[i][r] * b_c[i][c];
             }
         }
     }

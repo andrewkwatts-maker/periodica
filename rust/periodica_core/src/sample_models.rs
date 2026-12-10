@@ -69,7 +69,7 @@ pub fn py_float_repr(x: f64) -> String {
     }
 
     let mag = x.abs();
-    if mag < 1e-4 || mag >= 1e16 {
+    if !(1e-4..1e16).contains(&mag) {
         // Rust's `{:e}` gives `1e-5`; Python wants `1e-05`.
         let s = format!("{x:e}");
         let (mantissa, exp) = s

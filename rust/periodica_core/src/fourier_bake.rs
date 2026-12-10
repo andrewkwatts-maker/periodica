@@ -131,16 +131,16 @@ pub fn bake_fourier(
     let mut grid = vec![vec![vec![0.0f64; nz]; ny]; nx];
     let mut grid_sum = 0.0f64;
 
-    for ix in 0..nx {
+    for (ix, plane) in grid.iter_mut().enumerate() {
         let x = lo.0 + (ix as f64 + 0.5) * voxel_x;
-        for iy in 0..ny {
+        for (iy, row) in plane.iter_mut().enumerate() {
             let y = lo.1 + (iy as f64 + 0.5) * voxel_y;
-            for iz in 0..nz {
+            for (iz, cell) in row.iter_mut().enumerate() {
                 let z = lo.2 + (iz as f64 + 0.5) * voxel_z;
                 let v =
                     crate::sample::sample(entry_name, property, Some((x, y, z)), Some(voxel_size))
                         .unwrap_or(0.0);
-                grid[ix][iy][iz] = v;
+                *cell = v;
                 grid_sum += v;
             }
         }
@@ -150,12 +150,8 @@ pub fn bake_fourier(
     let base_value = grid_sum / n_total as f64;
 
     // Subtract mean so the zero-frequency DFT term is zero (saves a DFT call).
-    for ix in 0..nx {
-        for iy in 0..ny {
-            for iz in 0..nz {
-                grid[ix][iy][iz] -= base_value;
-            }
-        }
+    for cell in grid.iter_mut().flatten().flatten() {
+        *cell -= base_value;
     }
 
     // ── Step 3: 3D DFT — positive half-space only ──
@@ -232,14 +228,13 @@ fn dft3(
 ) -> (f64, f64) {
     let mut re = 0.0f64;
     let mut im = 0.0f64;
-    for ix in 0..nx {
-        for iy in 0..ny {
-            for iz in 0..nz {
+    for (ix, plane) in grid.iter().enumerate().take(nx) {
+        for (iy, row) in plane.iter().enumerate().take(ny) {
+            for (iz, &v) in row.iter().enumerate().take(nz) {
                 let angle = -TAU
                     * (kn as f64 * ix as f64 / nx as f64
                         + km as f64 * iy as f64 / ny as f64
                         + kl as f64 * iz as f64 / nz as f64);
-                let v = grid[ix][iy][iz];
                 re += v * angle.cos();
                 im += v * angle.sin();
             }
@@ -364,8 +359,8 @@ mod tests {
         // Grid: f[ix][iy][iz] = cos(2π ix/N) → DFT at k=1 should give N/2 (unnormalised)
         let n = 8usize;
         let mut grid = vec![vec![vec![0.0f64; 1]; 1]; n];
-        for ix in 0..n {
-            grid[ix][0][0] = (TAU * ix as f64 / n as f64).cos();
+        for (ix, plane) in grid.iter_mut().enumerate() {
+            plane[0][0] = (TAU * ix as f64 / n as f64).cos();
         }
         let (re, _im) = dft3(&grid, n, 1, 1, 1, 0, 0);
         // Expected: N/2 = 4

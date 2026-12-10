@@ -296,7 +296,7 @@ pub fn voxel_phase_map(
     if name.is_empty() {
         return Err(anyhow!("voxel_phase_map: name must be non-empty"));
     }
-    if !(voxel_size > 0.0) {
+    if voxel_size.is_nan() || voxel_size <= 0.0 {
         return Err(anyhow!("voxel_phase_map: voxel_size must be positive"));
     }
     ensure_default_models_registered();
@@ -386,7 +386,7 @@ pub fn voxel_sample(
             "voxel_sample: name and property must both be non-empty"
         ));
     }
-    if !(voxel_size > 0.0) {
+    if voxel_size.is_nan() || voxel_size <= 0.0 {
         return Err(anyhow!("voxel_sample: voxel_size must be positive"));
     }
 
@@ -807,6 +807,7 @@ mod tests {
         assert!(voxel_sample("Steel", "", b, 0.1, None).is_err());
         assert!(voxel_sample("Steel", "x", b, 0.0, None).is_err());
         assert!(voxel_sample("Steel", "x", b, -1.0, None).is_err());
+        assert!(voxel_sample("Steel", "x", b, f64::NAN, None).is_err());
     }
 
     #[test]
@@ -814,5 +815,6 @@ mod tests {
         let b = ([0.0; 3], [1.0; 3]);
         assert!(voxel_phase_map("", b, 0.1, None).is_err());
         assert!(voxel_phase_map("Steel", b, 0.0, None).is_err());
+        assert!(voxel_phase_map("Steel", b, f64::NAN, None).is_err());
     }
 }

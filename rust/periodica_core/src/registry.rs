@@ -125,11 +125,11 @@ impl TierIndex {
             key: key.to_string(),
             entry: Arc::clone(entry),
         };
-        if self.exact.get(key).map_or(true, |c| c.priority < prio) {
+        if self.exact.get(key).is_none_or(|c| c.priority < prio) {
             self.exact.insert(key.to_string(), claim());
         }
         let cf = casefold(key);
-        if self.casefold.get(&cf).map_or(true, |c| c.priority < prio) {
+        if self.casefold.get(&cf).is_none_or(|c| c.priority < prio) {
             self.casefold.insert(cf, claim());
         }
     }
