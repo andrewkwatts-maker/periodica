@@ -52,7 +52,8 @@
         "CharacteristicCompressiveStrength_MPa": 35,
         "CompressiveStrength_MPa": 35,
         "TensileStrength_MPa": 3.5,
-        "ThermalConductivity_WmK": 1.7
+        "ThermalConductivity_WmK": 1.7,
+        "WeibullModulus": 8
       },
       "field": {
         "model": "homogeneous",
