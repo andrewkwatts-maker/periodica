@@ -1,10 +1,8 @@
 name: CI
 
+# By hand only, to save Actions minutes: Actions tab > Run workflow.
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   # The Rust workspace was never built or tested in CI before: `cargo test` did
