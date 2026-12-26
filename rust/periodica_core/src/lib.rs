@@ -47,6 +47,8 @@
 //! - [`fourier_bake`] -- Fourier-coefficient field baker.
 //! - [`record`] -- [`material_record`]: spec string to a typed, SI-normalised
 //!   [`periodica_mat::MaterialRecord`], for pure-Rust consumers (no Python).
+//! - [`listing`] -- [`material_names`]: every name [`material_record`] accepts,
+//!   and [`damaged_sheets`]: the files the loader could not use.
 
 #![allow(clippy::module_inception)]
 #![allow(non_snake_case)]
@@ -58,6 +60,7 @@ pub mod data_loader;
 pub mod export;
 pub mod fourier_bake;
 pub mod get;
+pub mod listing;
 pub mod mass_source;
 pub mod predictors;
 pub mod property_schema;
@@ -76,6 +79,7 @@ pub use crate::data_loader::{DataHub, DATA};
 pub use crate::export::{export_glsl, export_sdf_raw};
 pub use crate::fourier_bake::{bake_fourier, FourierCoefficient, FourierFieldConfig};
 pub use crate::get::{Get, Save, Scope};
+pub use crate::listing::{damaged_sheets, file_stem, material_names, DamagedSheet};
 pub use crate::record::material_record;
 pub use crate::sample::sample;
 

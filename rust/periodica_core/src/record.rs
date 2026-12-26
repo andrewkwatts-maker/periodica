@@ -186,7 +186,7 @@ fn element_datasheet(symbol: &str) -> Option<(String, Value)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::data_loader::{DataHub, DATA_TEST_LOCK};
     use periodica_mat::CrystalSystem;
@@ -199,7 +199,7 @@ mod tests {
     /// as it does in a downstream crate that never calls a loader. Other
     /// modules' tests swap fixture trees into the shared hub, so starting from
     /// whatever they left behind would make these tests order-dependent.
-    fn with_empty_registry<T>(f: impl FnOnce() -> T) -> Option<T> {
+    pub(crate) fn with_empty_registry<T>(f: impl FnOnce() -> T) -> Option<T> {
         if !bundled_data_dir().is_dir() {
             eprintln!("skipping: bundled data not present");
             return None;

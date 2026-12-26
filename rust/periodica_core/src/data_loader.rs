@@ -321,16 +321,8 @@ pub fn tier_order() -> Vec<String> {
 /// Unreadable or malformed files are skipped rather than failing the whole
 /// load: one bad datasheet must not take down the registry.
 fn read_dir_entries(dir: &Path) -> Option<Vec<(String, Value)>> {
-    let entries = std::fs::read_dir(dir).ok()?;
-    let mut paths: Vec<(String, PathBuf)> = entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("json"))
-        .filter_map(|p| Some((p.file_name()?.to_str()?.to_string(), p)))
-        .collect();
-    paths.sort();
-    let mut out = Vec::with_capacity(paths.len());
-    for (_, path) in paths {
+    let mut out = Vec::new();
+    for path in sheet_files(dir)? {
         let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
@@ -340,6 +332,20 @@ fn read_dir_entries(dir: &Path) -> Option<Vec<(String, Value)>> {
         }
     }
     Some(out)
+}
+
+/// Every `*.json` file in `dir`, sorted by file name (byte order). `None` when
+/// `dir` is not a directory.
+pub(crate) fn sheet_files(dir: &Path) -> Option<Vec<PathBuf>> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut paths: Vec<(String, PathBuf)> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|x| x.to_str()) == Some("json"))
+        .filter_map(|p| Some((p.file_name()?.to_str()?.to_string(), p)))
+        .collect();
+    paths.sort();
+    Some(paths.into_iter().map(|(_, path)| path).collect())
 }
 
 /// Environment variable naming the `data/` directory [`ensure_loaded`] loads

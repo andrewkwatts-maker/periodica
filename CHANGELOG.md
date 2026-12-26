@@ -4,6 +4,14 @@ All notable changes to periodica are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `periodica_core::material_names()`: every name `material_record` accepts.
+  `damaged_sheets()`: the sheet files the loader skipped, with the reason.
+  `file_stem()`: the file a resolved name was read from.
+
 ## [1.3.1] — 2026-05-03
 
 Quark datasheet source switch + EML stack version sync. Periodica's
